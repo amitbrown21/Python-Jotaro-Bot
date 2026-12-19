@@ -75,9 +75,17 @@ FFMPEG_OPTIONS = "-vn -sn -dn"
 
 
 def opus_bitrate(channel_bitrate: Optional[int]) -> int:
-    """kbps for the encoder: never below 128, up to 256 when the channel allows it."""
+    """kbps for the encoder: match the channel, capped at 256.
+
+    Encoding above the channel bitrate (e.g. 128 into a default 64 kbps
+    channel) sends packets the channel is not provisioned for; Discord
+    drops/throttles them and listeners hear silence or breakup. Unknown
+    channel bitrate falls back to 128.
+    """
     kbps = int(channel_bitrate or 0) // 1000
-    return max(128, min(256, kbps))
+    if kbps <= 0:
+        return 128
+    return max(32, min(256, kbps))
 
 
 class PlayClock:

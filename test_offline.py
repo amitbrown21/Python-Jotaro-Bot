@@ -230,7 +230,7 @@ def test_remove_seek_played():
     assert "-af" not in build_ffmpeg_options(default)["options"]
     assert "alimiter" in build_ffmpeg_options(default, "bass")["options"]
     assert opus_bitrate(None) == 128
-    assert opus_bitrate(64000) == 128
+    assert opus_bitrate(64000) == 64
     assert opus_bitrate(256000) == 256
     assert opus_bitrate(384000) == 256
 
