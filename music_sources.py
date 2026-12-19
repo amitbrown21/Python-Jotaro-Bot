@@ -7,7 +7,7 @@ from typing import Optional
 import discord
 import yt_dlp
 
-from music_audio import stream_url_stale, ytdlp_failure_hint
+from music_audio import stream_url_stale, warm_dns, ytdlp_failure_hint
 from music_store import SongInfo, pick_related_entry
 
 log = logging.getLogger(__name__)
@@ -26,13 +26,26 @@ class SourcesMixin:
             return
         song._preload = asyncio.create_task(self._refresh_stream(song))
 
+    def _warm_stream_dns(self, info) -> None:
+        # Fire-and-forget: overlaps the voice connect / queue bookkeeping that
+        # follows extraction, so ffmpeg starts against a warm resolver cache
+        # (see warm_dns). Playlist entries have no stream URL yet; the first
+        # track's refresh goes through _extract and warms its own host.
+        url = (info or {}).get("url") if isinstance(info, dict) else None
+        if url:
+            asyncio.create_task(asyncio.to_thread(warm_dns, url))
+
     async def _extract(self, url: str):
         async with self._extract_lock:
-            return await asyncio.to_thread(self.ytdl.extract_info, url, False)
+            info = await asyncio.to_thread(self.ytdl.extract_info, url, False)
+        self._warm_stream_dns(info)
+        return info
 
     async def _extract_flat(self, url: str):
         async with self._extract_lock:
-            return await asyncio.to_thread(self.ytdl_flat.extract_info, url, False)
+            info = await asyncio.to_thread(self.ytdl_flat.extract_info, url, False)
+        self._warm_stream_dns(info)
+        return info
 
     async def _refresh_stream(self, song: SongInfo) -> bool:
         """Re-extract a direct stream from the stable webpage, never from audio_url."""

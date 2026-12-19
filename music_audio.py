@@ -4,6 +4,7 @@ import logging
 import os
 import re
 import shutil
+import socket
 import subprocess
 import time
 import urllib.parse
@@ -53,7 +54,9 @@ USER_AGENT = (
 # spelled out. -rw_timeout (microseconds) is the only stall bound ffmpeg 7 still
 # exposes; 4s is ~4000x a healthy read, so it trips on a real stall without aborting a
 # merely slow link. -probesize/-analyzeduration cap probing (ffmpeg defaults to 5MB):
-# free on a direct audio URL, quicker start on a live/HLS one. Do NOT add -buffer_size:
+# web_embedded serves muxed mp4 (itag 18) whose moov already describes both streams,
+# so 64k/0 identifies the audio immediately (measured first PCM ~0.27s warm); probing
+# 1M just downloads more of a throttled CDN file before the first frame. Do NOT add -buffer_size:
 # it is a tcp/socket option and http inputs reject it ("Option buffer_size not found"),
 # aborting the open. Do not add +nobuffer either: trading buffer for latency is what
 # makes Discord bots stutter. -thread_queue_size and -fflags +genpts+discardcorrupt
@@ -63,7 +66,7 @@ FFMPEG_BEFORE = (
     "-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5 "
     "-reconnect_on_network_error 1 -reconnect_on_http_error 5xx "
     "-rw_timeout 4000000 "
-    "-nostdin -probesize 1M -analyzeduration 1M"
+    "-nostdin -probesize 64k -analyzeduration 0"
 )
 
 
@@ -72,6 +75,23 @@ FFMPEG_BEFORE = (
 # streams here and let -af effects get appended per play. Repeating -ar/-ac would
 # just make ffmpeg warn about duplicate options on every track.
 FFMPEG_OPTIONS = "-vn -sn -dn"
+
+
+def warm_dns(url: Optional[str]) -> None:
+    """Pre-resolve a stream host so ffmpeg's own lookup hits a warm resolver cache.
+
+    Measured 2026-12-19: ffmpeg's first fetch of a fresh googlevideo URL stalled
+    8-13s before even logging a TCP connection attempt (its getaddrinfo), while a
+    Python getaddrinfo for the same host took ~0.05s and every ffmpeg fetch after
+    it started in ~0.27s. Best-effort: failures are ffmpeg's to report, not ours.
+    """
+    host = urllib.parse.urlparse(url or "").hostname
+    if not host:
+        return
+    try:
+        socket.getaddrinfo(host, 443, 0, socket.SOCK_STREAM)
+    except OSError:
+        pass
 
 
 def opus_bitrate(channel_bitrate: Optional[int]) -> int:

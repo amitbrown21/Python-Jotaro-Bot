@@ -69,6 +69,7 @@ class music_cog(PlaybackMixin, SourcesMixin, commands.Cog):
         self._idle_channel: Dict[int, int] = {}
         self._last_interaction: Dict[int, discord.Interaction] = {}
         self._reconnecting: set = set()
+        self._connect_tasks: Dict[int, asyncio.Task] = {}
         # Snapshot of queues saved before this process started; /restore_queue consumes it.
         self._restorable: Dict[int, dict] = {
             int(gid): saved
@@ -89,6 +90,11 @@ class music_cog(PlaybackMixin, SourcesMixin, commands.Cog):
             'quiet': True,
             'no_warnings': True,
             'ignoreerrors': True,  # bad ytsearch entries -> None, not DownloadError
+            # We only ever play the https muxed/audio formats; fetching the DASH
+            # and HLS manifests just to list formats we never pick cost ~0.5-0.8s
+            # of every extraction (measured 2026-12-19).
+            'youtube_include_dash_manifest': False,
+            'youtube_include_hls_manifest': False,
             'extractor_retries': 3,
             'socket_timeout': 15,
             'retries': 3,
@@ -324,6 +330,8 @@ class music_cog(PlaybackMixin, SourcesMixin, commands.Cog):
     async def play(self, interaction: discord.Interaction, query: str):
         await interaction.response.defer()
         responded = False
+        joined_for_this = False
+        first_failed = False
         try:
             if not interaction.user.voice:
                 await interaction.followup.send(
@@ -333,6 +341,30 @@ class music_cog(PlaybackMixin, SourcesMixin, commands.Cog):
                 return
 
             channel = interaction.user.voice.channel
+
+            # Join voice while yt-dlp extracts (~6s) instead of after it: the
+            # connect + DAVE handshake then costs no extra wall time. One task
+            # per guild so concurrent /plays share it instead of double-joining.
+            voice = discord.utils.get(
+                self.client.voice_clients, guild=interaction.guild
+            )
+            joined_for_this = False
+            if (not voice or not voice.is_connected()) and (
+                interaction.guild_id not in self._connect_tasks
+            ):
+                joined_for_this = True
+                task = asyncio.create_task(channel.connect())
+                self._connect_tasks[interaction.guild_id] = task
+
+                def _connect_done(t, gid=interaction.guild_id):
+                    self._connect_tasks.pop(gid, None)
+                    if not t.cancelled() and t.exception() is not None:
+                        # also surfaces via await in the lock on the happy path;
+                        # retrieve here so an extraction failure first doesn't
+                        # leave an unretrieved-exception warning
+                        log.warning("voice connect failed: %s", t.exception())
+
+                task.add_done_callback(_connect_done)
 
             # yt-dlp outside lock so concurrent /plays can search in parallel
             source = await self.resolve_source(query)
@@ -404,7 +436,10 @@ class music_cog(PlaybackMixin, SourcesMixin, commands.Cog):
                 voice = discord.utils.get(
                     self.client.voice_clients, guild=interaction.guild
                 )
-                if not voice or not voice.is_connected():
+                connect_task = self._connect_tasks.get(interaction.guild_id)
+                if connect_task is not None:
+                    voice = await connect_task
+                elif not voice or not voice.is_connected():
                     voice = await channel.connect()
 
                 queue = self.get_queue(interaction.guild_id)
@@ -484,6 +519,22 @@ class music_cog(PlaybackMixin, SourcesMixin, commands.Cog):
         except Exception as e:
             log.exception("play failed: %s", e)
         finally:
+            # Parallel join but nothing ended up playing/queued (extraction
+            # failed): don't linger in the channel for a song that never came.
+            if joined_for_this and not first_failed:
+                voice = discord.utils.get(
+                    self.client.voice_clients, guild=interaction.guild
+                )
+                queue = self.get_queue(interaction.guild_id)
+                if (
+                    voice
+                    and voice.is_connected()
+                    and not voice.is_playing()
+                    and not voice.is_paused()
+                    and not queue.current
+                    and not queue.songs
+                ):
+                    await voice.disconnect()
             if not responded:
                 try:
                     await interaction.followup.send("Can't play that, Teme.")

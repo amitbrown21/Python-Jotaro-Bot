@@ -535,6 +535,9 @@ def test_stream_buffering_options():
     # -thread_queue_size would only be a ~10s read-ahead on an older ffmpeg
     assert "-thread_queue_size" not in FFMPEG_BEFORE
     assert "-fflags" not in FFMPEG_BEFORE
+    # muxed mp4 moov describes the streams; probing 1M only delays first PCM
+    assert "-probesize 64k" in FFMPEG_BEFORE
+    assert "-analyzeduration 0" in FFMPEG_BEFORE
     # discord.py pins every decoded source to s16le/48kHz/stereo itself, so our
     # options only strip non-audio streams (no duplicate -ar/-ac warnings)
     assert FFMPEG_OPTIONS == "-vn -sn -dn"
