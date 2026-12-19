@@ -3,6 +3,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import subprocess
 import time
 import urllib.parse
@@ -28,8 +29,9 @@ def stream_url_stale(url: Optional[str], now: float) -> bool:
     return "youtube.com" in url or "youtu.be" in url
 
 
-# Opus-first: itag 251 (~130-160k VBR) beats AAC 140 (128k); fall back to any audio.
-YTDL_FORMAT = "bestaudio[acodec=opus]/bestaudio/best"
+# Opus-first: itag 251 (~130-160k VBR) beats AAC 140 (128k). web_embedded only
+# offers muxed formats, so fall back to itag 18 (360p AAC) before any larger video.
+YTDL_FORMAT = "bestaudio[acodec=opus]/bestaudio/18/best[height<=480]/best"
 
 
 # googlevideo fingerprints the HTTP client, and ffmpeg's default "Lavf/.." UA gets
@@ -187,6 +189,9 @@ def ytdl_client_options() -> dict:
     stay inert when unset, so a typo cannot poison every fetch.
     """
     opts = {"http_headers": {"User-Agent": USER_AGENT}}
+    deno = shutil.which("deno") or os.path.expanduser("~/.local/bin/deno")
+    if os.access(deno, os.X_OK):
+        opts["js_runtimes"] = {"deno": {"path": deno}}
     cookies = os.getenv("YTDLP_COOKIES", "").strip()
     if cookies:
         # yt-dlp silently ignores an unreadable path, so say so rather than claiming
