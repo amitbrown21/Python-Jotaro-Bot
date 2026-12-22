@@ -19,12 +19,12 @@ Copy `.env.example` to `.env` (or put `.env` in a folder you mount at `/config`)
 | `DISCORD_TOKEN` | Yes | Discord bot token |
 | `GUILD_IDS` | No | Comma-separated guild IDs for fast slash sync |
 | `YTDLP_COOKIES` | No | Netscape `cookies.txt` path; fixes YouTube `HTTP 403 Forbidden` on play |
-| `YTDLP_PLAYER_CLIENT` | No | Override the YouTube client (use `tv_embedded`) if 403s persist |
+| `YTDLP_PLAYER_CLIENT` | No | Override the YouTube client; image defaults to `visionos`, try `tv_samsung` if it breaks |
 
 If playback starts failing with `[https] HTTP error 403 Forbidden` / `FFmpeg exited with code 8`,
 YouTube is rejecting this host's IP — set `YTDLP_COOKIES` (export cookies from a logged-in
 browser while logged into YouTube) and redeploy. `YTDLP_PLAYER_CLIENT` is the fallback lever;
-use `tv_embedded`, because `web_safari`/`tv`/`web` need a JS runtime the image does not ship.
+the image defaults to `visionos` (fast, Opus, cookie-free as of Dec 2026); `tv_samsung` is the next lever.
 
 ## Docker (local)
 

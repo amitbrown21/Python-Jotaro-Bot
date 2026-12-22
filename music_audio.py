@@ -30,8 +30,8 @@ def stream_url_stale(url: Optional[str], now: float) -> bool:
     return "youtube.com" in url or "youtu.be" in url
 
 
-# Opus-first: itag 251 (~130-160k VBR) beats AAC 140 (128k). web_embedded only
-# offers muxed formats, so fall back to itag 18 (360p AAC) before any larger video.
+# Opus-first: itag 251 (~130-160k VBR) beats AAC 140 (128k). Some clients only
+# offer muxed formats, so fall back to itag 18 (360p AAC) before any larger video.
 YTDL_FORMAT = "bestaudio[acodec=opus]/bestaudio/18/best[height<=480]/best"
 
 
@@ -54,7 +54,7 @@ USER_AGENT = (
 # spelled out. -rw_timeout (microseconds) is the only stall bound ffmpeg 7 still
 # exposes; 4s is ~4000x a healthy read, so it trips on a real stall without aborting a
 # merely slow link. -probesize/-analyzeduration cap probing (ffmpeg defaults to 5MB):
-# web_embedded serves muxed mp4 (itag 18) whose moov already describes both streams,
+# Muxed mp4 (itag 18) moov already describes both streams,
 # so 64k/0 identifies the audio immediately (measured first PCM ~0.27s warm); probing
 # 1M just downloads more of a throttled CDN file before the first frame. Do NOT add -buffer_size:
 # it is a tcp/socket option and http inputs reject it ("Option buffer_size not found"),
@@ -212,9 +212,10 @@ def ytdl_client_options() -> dict:
 
     Always pins the browser UA so yt-dlp's extraction and the ffmpeg media fetch agree.
     YTDLP_COOKIES points at a Netscape cookies.txt (the reliable fix once YouTube
-    blocks the host's IP) and YTDLP_PLAYER_CLIENT overrides the YouTube client, e.g.
-    "tv_embedded" (web_safari/tv need a JS runtime this image does not ship). Both
-    stay inert when unset, so a typo cannot poison every fetch.
+    blocks the host's IP) and YTDLP_PLAYER_CLIENT overrides the YouTube client.
+    The image defaults to "visionos": web_embedded went SABR-throttled in Dec 2026
+    (34s extraction, itag 18 only), while visionos answered in 4-7s with Opus 251
+    and tv_samsung in 8-15s. A comma list queries every listed client, so keep one.
     """
     opts = {"http_headers": {"User-Agent": USER_AGENT}}
     deno = shutil.which("deno") or os.path.expanduser("~/.local/bin/deno")
