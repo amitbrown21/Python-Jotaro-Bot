@@ -55,6 +55,7 @@ from music_views import PlaylistPickView, QueueControlView, report_error  # noqa
 log = logging.getLogger(__name__)
 
 IDLE_LEAVE_SECONDS = 60
+NP_REFRESH_SECONDS = 5
 
 
 class music_cog(PlaybackMixin, SourcesMixin, commands.Cog):
@@ -132,6 +133,9 @@ class music_cog(PlaybackMixin, SourcesMixin, commands.Cog):
         # Resolved stream URLs keyed by stable page URL, reused until googlevideo's expire.
         self._stream_cache: Dict[str, str] = {}
         self._stream_cache_max = 500
+        # Live progress-bar refresh for the latest /nowplaying message per guild.
+        self._np_message: Dict[int, discord.Message] = {}
+        self._np_tasks: Dict[int, asyncio.Task] = {}
         # ponytail: per-guild lock; split locks if cross-guild contention matters
         self._guild_locks: Dict[int, asyncio.Lock] = {}
         self._extract_lock = asyncio.Lock()
@@ -641,6 +645,47 @@ class music_cog(PlaybackMixin, SourcesMixin, commands.Cog):
         embed.set_footer(text=f"Requested by {song.requester_name or 'unknown'}")
         return embed
 
+    def track_nowplaying(self, guild_id: int, message: discord.Message):
+        """Start a background loop that live-refreshes this now-playing message."""
+        self._np_message[guild_id] = message
+        task = self._np_tasks.pop(guild_id, None)
+        if task and not task.done():
+            task.cancel()
+        self._np_tasks[guild_id] = asyncio.create_task(self._nowplaying_loop(guild_id))
+
+    async def _nowplaying_loop(self, guild_id: int):
+        try:
+            while True:
+                await asyncio.sleep(NP_REFRESH_SECONDS)
+                message = self._np_message.get(guild_id)
+                if message is None:
+                    return
+                embed = self.nowplaying_embed(guild_id)
+                if embed is None:  # song ended / queue cleared
+                    self._np_message.pop(guild_id, None)
+                    return
+                try:
+                    await message.edit(embed=embed)
+                except Exception as e:
+                    log.warning("nowplaying refresh failed: %s", e)
+                    self._np_message.pop(guild_id, None)
+                    return
+        except asyncio.CancelledError:
+            raise
+
+    async def refresh_nowplaying(self, guild_id: int):
+        """Immediately refresh the tracked now-playing message (seek/pause/resume)."""
+        message = self._np_message.get(guild_id)
+        if message is None:
+            return
+        embed = self.nowplaying_embed(guild_id)
+        if embed is None:
+            return
+        try:
+            await message.edit(embed=embed)
+        except Exception as e:
+            log.warning("nowplaying refresh failed: %s", e)
+
     @app_commands.command(name="nowplaying", description="Show the currently playing song")
     async def nowplaying(self, interaction: discord.Interaction):
         if err := self.same_vc_error(interaction):
@@ -658,6 +703,9 @@ class music_cog(PlaybackMixin, SourcesMixin, commands.Cog):
             view=QueueControlView(
                 self, interaction.guild_id, show_queue_button=True
             ),
+        )
+        self.track_nowplaying(
+            interaction.guild_id, await interaction.original_response()
         )
 
     @app_commands.command(name="volume", description="Show or set volume (0-100) for this voice channel")

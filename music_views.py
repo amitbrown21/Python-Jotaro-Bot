@@ -259,6 +259,7 @@ class QueueControlView(discord.ui.View):
             await interaction.response.send_message(
                 f"Seeked to {format_time(target)}, Yare Yare...", ephemeral=True
             )
+            await self.cog.refresh_nowplaying(self.guild_id)
         else:
             await interaction.response.send_message("Can't seek, Teme.", ephemeral=True)
 
@@ -289,6 +290,7 @@ class QueueControlView(discord.ui.View):
             return
         self._sync_pause_label()
         await interaction.response.send_message(text, ephemeral=True)
+        await self.cog.refresh_nowplaying(self.guild_id)
         try:
             await interaction.message.edit(view=self)
         except Exception as e:
