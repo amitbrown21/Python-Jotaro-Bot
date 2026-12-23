@@ -19,12 +19,15 @@ Copy `.env.example` to `.env` (or put `.env` in a folder you mount at `/config`)
 | `DISCORD_TOKEN` | Yes | Discord bot token |
 | `GUILD_IDS` | No | Comma-separated guild IDs for fast slash sync |
 | `YTDLP_COOKIES` | No | Netscape `cookies.txt` path; fixes YouTube `HTTP 403 Forbidden` on play |
-| `YTDLP_PLAYER_CLIENT` | No | Override the YouTube client; image defaults to `visionos`, try `tv_samsung` if it breaks |
+| `YTDLP_PLAYER_CLIENT` | No | Override the YouTube client; image defaults to `android_vr`, try `tv`/`ios`/`mweb`/`web_embedded` if it breaks |
 
-If playback starts failing with `[https] HTTP error 403 Forbidden` / `FFmpeg exited with code 8`,
-YouTube is rejecting this host's IP — set `YTDLP_COOKIES` (export cookies from a logged-in
-browser while logged into YouTube) and redeploy. `YTDLP_PLAYER_CLIENT` is the fallback lever;
-the image defaults to `visionos` (fast, Opus, cookie-free as of Dec 2026); `tv_samsung` is the next lever.
+If playback fails with `[https] HTTP error 403 Forbidden` / `FFmpeg exited with code 8` /
+`Sign in to confirm you're not a bot`, YouTube is gating this host's IP. Rough order of
+reliability: (1) set `YTDLP_COOKIES` (Netscape `cookies.txt` from a logged-in browser, exported
+from a private/incognito window so the session is not rotated); (2) switch `YTDLP_PLAYER_CLIENT`
+— `android_vr`, `tv`, `ios`, `mweb`, `web_embedded` are the cookie-free options (YouTube is also
+gating `visionos` and `tv_samsung` as of Dec 2026, so those two are no longer reliable); (3) a
+residential proxy/VPN; (4) a PO-token provider plugin (bgutil). See the yt-dlp wiki for current status.
 
 ## Docker (local)
 

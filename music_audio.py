@@ -157,8 +157,8 @@ _COOKIE_YTDLP_HINTS = ("sign in to confirm", "http error 403")
 _STALE_YTDLP_HINTS = ("unable to extract", "nsig", "signature", "player response", "po token")
 
 COOKIE_HINT = (
-    "YouTube wants sign-in; set YTDLP_COOKIES to a cookies.txt from a logged-in "
-    "browser, or override YTDLP_PLAYER_CLIENT"
+    "YouTube wants sign-in; try YTDLP_PLAYER_CLIENT=android_vr (or tv/ios/mweb) to skip "
+    "the bot check, or set YTDLP_COOKIES to a cookies.txt from a logged-in browser"
 )
 
 
