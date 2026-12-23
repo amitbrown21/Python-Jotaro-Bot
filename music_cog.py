@@ -592,7 +592,7 @@ class music_cog(PlaybackMixin, SourcesMixin, commands.Cog):
             await interaction.response.send_message("Yaro, Im not in a voice channel..")
             return
 
-        if not voice.is_playing():
+        if not voice.is_playing() and not voice.is_paused():
             await interaction.response.send_message("Nothing is playing..", ephemeral=True)
             return
 
@@ -1112,7 +1112,8 @@ class music_cog(PlaybackMixin, SourcesMixin, commands.Cog):
             )
             return
 
-        song_path = f"{filename}.mp3"
+        name = filename[:-4] if filename.lower().endswith(".mp3") else filename
+        song_path = f"{name}.mp3"
         if os.path.basename(filename) != filename or not os.path.exists(song_path):
             await interaction.followup.send(f"File not found: {song_path}")
             return

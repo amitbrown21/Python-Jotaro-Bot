@@ -267,7 +267,7 @@ class QueueControlView(discord.ui.View):
             return
         voice = interaction.guild.voice_client
         queue = self.cog.get_queue(self.guild_id)
-        if not voice or not voice.is_playing():
+        if not voice or (not voice.is_playing() and not voice.is_paused()):
             await interaction.response.send_message(
                 "Nothing is playing..", ephemeral=True
             )
