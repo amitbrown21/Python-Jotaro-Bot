@@ -150,19 +150,27 @@ def should_advance(paused: bool, skipping: bool) -> bool:
     return skipping or not paused
 
 
-_STALE_YTDLP_HINTS = (
-    "unable to extract",
-    "sign in to confirm",
-    "http error 403",
-    "nsig",
-    "signature",
-    "player response",
-    "po token",
+# YouTube bot-gate signatures: these need cookies (or a different client), not a newer yt-dlp.
+_COOKIE_YTDLP_HINTS = ("sign in to confirm", "http error 403")
+
+# Extractor-broken signatures: these clear up with a newer yt-dlp.
+_STALE_YTDLP_HINTS = ("unable to extract", "nsig", "signature", "player response", "po token")
+
+COOKIE_HINT = (
+    "YouTube wants sign-in; set YTDLP_COOKIES to a cookies.txt from a logged-in "
+    "browser, or override YTDLP_PLAYER_CLIENT"
 )
 
 
+def needs_cookies(message: str) -> bool:
+    low = (message or "").lower()
+    return any(h in low for h in _COOKIE_YTDLP_HINTS)
+
+
 def ytdlp_failure_hint(message: str) -> str:
-    """Extra log text when an extraction error looks like an outdated yt-dlp."""
+    """Extra log text pointing at the real fix for a failed extraction."""
+    if needs_cookies(message):
+        return f" ({COOKIE_HINT})"
     low = (message or "").lower()
     if any(h in low for h in _STALE_YTDLP_HINTS):
         return " (looks like a stale yt-dlp; rebuild the image or run: pip install -U yt-dlp)"

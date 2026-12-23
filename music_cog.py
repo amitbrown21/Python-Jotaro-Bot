@@ -116,6 +116,14 @@ class music_cog(PlaybackMixin, SourcesMixin, commands.Cog):
             'extract_flat': 'in_playlist',
             'playlistend': MAX_PLAYLIST_ENTRIES,
         })
+        # Strict single-video extractor: raises the real error (YouTube's
+        # "Sign in to confirm" gate, 403, region lock) so /play can say why it
+        # failed, where the flat extractor would just return None.
+        self.ytdl_strict = yt_dlp.YoutubeDL({
+            **self.yt_dl_opts,
+            'ignoreerrors': False,
+            'noplaylist': True,
+        })
         self._search_cache: Dict[str, str] = {}
         self._cache_max_size = 100
         # ponytail: per-guild lock; split locks if cross-guild contention matters
@@ -388,7 +396,7 @@ class music_cog(PlaybackMixin, SourcesMixin, commands.Cog):
                 return
 
             if not info:
-                await interaction.followup.send("Can't play that, Teme.")
+                await interaction.followup.send(await self._explain_play_failure(source))
                 responded = True
                 return
 

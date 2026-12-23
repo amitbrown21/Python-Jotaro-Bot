@@ -743,6 +743,8 @@ def test_play_clock_and_reconnect_rule():
     assert should_advance(True, True) is True  # explicit skip
     assert "pip install -U yt-dlp" in ytdlp_failure_hint("ERROR: Unable to extract nsig")
     assert ytdlp_failure_hint("HTTP Error 403: Forbidden") != ""
+    assert "YTDLP_COOKIES" in ytdlp_failure_hint("HTTP Error 403: Forbidden")
+    assert "YTDLP_COOKIES" in ytdlp_failure_hint("Sign in to confirm you're not a bot")
     assert ytdlp_failure_hint("Video unavailable") == ""
     assert ytdlp_failure_hint("") == ""
 

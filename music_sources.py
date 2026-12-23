@@ -7,7 +7,7 @@ from typing import Optional
 import discord
 import yt_dlp
 
-from music_audio import stream_url_stale, warm_dns, ytdlp_failure_hint
+from music_audio import COOKIE_HINT, needs_cookies, stream_url_stale, warm_dns, ytdlp_failure_hint
 from music_store import SongInfo, pick_related_entry
 
 log = logging.getLogger(__name__)
@@ -46,6 +46,25 @@ class SourcesMixin:
             info = await asyncio.to_thread(self.ytdl_flat.extract_info, url, False)
         self._warm_stream_dns(info)
         return info
+
+    async def _extract_strict(self, url: str):
+        """Re-extract a single URL with ignoreerrors off, so the real error raises
+        instead of becoming a silent None. Only used on the /play failure path."""
+        async with self._extract_lock:
+            return await asyncio.to_thread(self.ytdl_strict.extract_info, url, False)
+
+    async def _explain_play_failure(self, url: str) -> str:
+        """Why /play came back empty. ignoreerrors swallows the reason, so re-run
+        strictly and surface it (YouTube bot gate / 403 -> cookies)."""
+        try:
+            await self._extract_strict(url)
+        except yt_dlp.utils.DownloadError as e:
+            log.warning("play failed for %s: %s%s", url, e, ytdlp_failure_hint(str(e)))
+            if needs_cookies(str(e)):
+                return f"Can't play that, Teme. {COOKIE_HINT}."
+        except Exception as e:
+            log.warning("play failed for %s: %s", url, e)
+        return "Can't play that, Teme."
 
     async def _refresh_stream(self, song: SongInfo) -> bool:
         """Re-extract a direct stream from the stable webpage, never from audio_url."""
