@@ -39,6 +39,7 @@ from music_cog import (
     should_advance,
     ytdl_client_options,
     ytdlp_failure_hint,
+    DEFAULT_PLAYER_CLIENTS,
 )
 
 
@@ -481,9 +482,13 @@ def test_lazy_stream_resolve():
         def __init__(self, result):
             self.result = result
             self.calls = []
+            self._stream_cache = {}
+            self._stream_cache_max = 500
 
         _ensure_stream = music_cog._ensure_stream
         _refresh_stream = music_cog._refresh_stream
+        _cached_stream = music_cog._cached_stream
+        _cache_stream = music_cog._cache_stream
 
         async def _extract(self, url):
             self.calls.append(url)
@@ -551,7 +556,10 @@ def test_ytdl_identity_and_403_escape_hatches():
     saved = {k: os.environ.pop(k, None) for k in keys}
     try:
         plain = ytdl_client_options()
-        assert plain == {"http_headers": {"User-Agent": USER_AGENT}}
+        assert plain["http_headers"] == {"User-Agent": USER_AGENT}
+        assert plain["extractor_args"] == {
+            "youtube": {"player_client": list(DEFAULT_PLAYER_CLIENTS)}
+        }
         # yt-dlp silently ignores unknown option keys, so a one-letter typo would keep
         # this test green while killing the whole 403 fix. Prove the key lands.
         assert yt_dlp.YoutubeDL(plain).params["http_headers"]["User-Agent"] == USER_AGENT

@@ -7,7 +7,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
-    YTDLP_PLAYER_CLIENT=android_vr \
+    YTDLP_PLAYER_CLIENT=android_vr,tv,ios,mweb \
     GIT_COMMIT=$GIT_COMMIT
 
 RUN apt-get update && apt-get install -y --no-install-recommends \

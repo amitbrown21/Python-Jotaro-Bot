@@ -157,8 +157,8 @@ _COOKIE_YTDLP_HINTS = ("sign in to confirm", "http error 403")
 _STALE_YTDLP_HINTS = ("unable to extract", "nsig", "signature", "player response", "po token")
 
 COOKIE_HINT = (
-    "YouTube wants sign-in; try YTDLP_PLAYER_CLIENT=android_vr (or tv/ios/mweb) to skip "
-    "the bot check, or set YTDLP_COOKIES to a cookies.txt from a logged-in browser"
+    "YouTube is gating every client; set YTDLP_COOKIES to a cookies.txt from a "
+    "logged-in browser (see README), or try a proxy/VPN"
 )
 
 
@@ -215,15 +215,20 @@ def build_ffmpeg_options(base: dict, effect: str = "off", seek: int = 0) -> dict
     return {"before_options": before, "options": options}
 
 
+# Ordered client fallback list. yt-dlp tries each client in turn until one yields playable
+# formats, so a gated client (LOGIN_REQUIRED / "Sign in to confirm") rolls over to the
+# next. Override the whole list with YTDLP_PLAYER_CLIENT (comma-separated).
+DEFAULT_PLAYER_CLIENTS = ("android_vr", "tv", "ios", "mweb")
+
+
 def ytdl_client_options() -> dict:
     """Client identity plus opt-in escape hatches for hosts YouTube answers with 403.
 
     Always pins the browser UA so yt-dlp's extraction and the ffmpeg media fetch agree.
     YTDLP_COOKIES points at a Netscape cookies.txt (the reliable fix once YouTube
-    blocks the host's IP) and YTDLP_PLAYER_CLIENT overrides the YouTube client.
-    The image defaults to "visionos": web_embedded went SABR-throttled in Dec 2026
-    (34s extraction, itag 18 only), while visionos answered in 4-7s with Opus 251
-    and tv_samsung in 8-15s. A comma list queries every listed client, so keep one.
+    blocks the host's IP). YTDLP_PLAYER_CLIENT overrides the ordered fallback list;
+    by default we try android_vr, tv, ios, mweb in order, so YouTube gating one client
+    (Dec 2026: visionos/tv_samsung are both LOGIN_REQUIRED) doesn't take the bot down.
     """
     opts = {"http_headers": {"User-Agent": USER_AGENT}}
     deno = shutil.which("deno") or os.path.expanduser("~/.local/bin/deno")
@@ -239,13 +244,9 @@ def ytdl_client_options() -> dict:
         else:
             log.warning("YTDLP_COOKIES %s is not readable; ignoring it", cookies)
     client = os.getenv("YTDLP_PLAYER_CLIENT", "").strip()
-    if client:
-        opts["extractor_args"] = {
-            "youtube": {
-                "player_client": [c.strip() for c in client.split(",") if c.strip()]
-            }
-        }
-        log.info("yt-dlp: player_client=%s", client)
+    clients = [c.strip() for c in client.split(",") if c.strip()] if client else list(DEFAULT_PLAYER_CLIENTS)
+    opts["extractor_args"] = {"youtube": {"player_client": clients}}
+    log.info("yt-dlp: player_client=%s", ",".join(clients))
     return opts
 
 

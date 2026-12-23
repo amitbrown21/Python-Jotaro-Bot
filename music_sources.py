@@ -35,6 +35,21 @@ class SourcesMixin:
         if url:
             asyncio.create_task(asyncio.to_thread(warm_dns, url))
 
+    def _cache_stream(self, url: str, audio_url: str):
+        """Remember a resolved stream keyed by its stable page URL, reused until expire."""
+        if not url or not audio_url or stream_url_stale(audio_url, time.time()):
+            return
+        self._stream_cache[url] = audio_url
+        while len(self._stream_cache) > self._stream_cache_max:
+            self._stream_cache.pop(next(iter(self._stream_cache)), None)
+
+    def _cached_stream(self, url: str) -> Optional[str]:
+        cached = self._stream_cache.get(url)
+        if cached and not stream_url_stale(cached, time.time()):
+            return cached
+        self._stream_cache.pop(url, None)  # expired: drop it
+        return None
+
     async def _extract(self, url: str):
         async with self._extract_lock:
             info = await asyncio.to_thread(self.ytdl.extract_info, url, False)
@@ -81,10 +96,16 @@ class SourcesMixin:
         if not audio:
             return False
         song.audio_url = audio
+        self._cache_stream(song.url, audio)
         return True
 
     async def _ensure_stream(self, song: SongInfo):
+        cached = self._cached_stream(song.url)
+        if cached:
+            song.audio_url = cached
+            return
         if not stream_url_stale(song.audio_url, time.time()):
+            self._cache_stream(song.url, song.audio_url)
             return
         if song._preload is not None and not song._preload.done():
             await song._preload
@@ -166,4 +187,5 @@ class SourcesMixin:
             requester_id=requester.id if requester else None,
             requester_name=requester.display_name if requester else None,
         )
+        self._cache_stream(song.url, song.audio_url)
         return song

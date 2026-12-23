@@ -18,6 +18,7 @@ from music_audio import (  # noqa: F401  (re-exported: main.py and test_offline.
     TrackAudio,
     VolumeAudio,
     build_ffmpeg_options,
+    DEFAULT_PLAYER_CLIENTS,
     fetch_lyrics,
     opus_bitrate,
     parse_seek,
@@ -126,6 +127,9 @@ class music_cog(PlaybackMixin, SourcesMixin, commands.Cog):
         })
         self._search_cache: Dict[str, str] = {}
         self._cache_max_size = 100
+        # Resolved stream URLs keyed by stable page URL, reused until googlevideo's expire.
+        self._stream_cache: Dict[str, str] = {}
+        self._stream_cache_max = 500
         # ponytail: per-guild lock; split locks if cross-guild contention matters
         self._guild_locks: Dict[int, asyncio.Lock] = {}
         self._extract_lock = asyncio.Lock()
