@@ -4,13 +4,21 @@ from typing import TYPE_CHECKING
 
 import discord
 
+from music_audio import format_time
+
 if TYPE_CHECKING:
     from music_cog import music_cog
 
 log = logging.getLogger(__name__)
 
+BACK_EMOJI = "\u23ea"
 PAUSE_EMOJI = "\u23f8\ufe0f"
 PLAY_EMOJI = "\u25b6\ufe0f"
+FWD_EMOJI = "\u23e9"
+SKIP_EMOJI = "\u23ed\ufe0f"
+STOP_EMOJI = "\u23f9\ufe0f"
+AUTOPLAY_EMOJI = "\U0001f501"
+QUEUE_EMOJI = "\U0001f4dc"
 REORDER_EMOJI = "\U0001f500"
 
 
@@ -233,6 +241,33 @@ class QueueControlView(discord.ui.View):
             return True
         return False
 
+    async def _seek(self, interaction: discord.Interaction, delta: int):
+        if await self._refuse(interaction):
+            return
+        voice = interaction.guild.voice_client
+        queue = self.cog.get_queue(self.guild_id)
+        song = queue.current
+        if not voice or not (voice.is_playing() or voice.is_paused()) or not song:
+            await interaction.response.send_message(
+                "Nothing is playing, Teme.", ephemeral=True
+            )
+            return
+        target = max(0, queue.clock.position() + delta)
+        if song.duration:
+            target = min(target, max(0, song.duration - 1))
+        if self.cog.restart_current(voice, interaction, seek=target):
+            await interaction.response.send_message(
+                f"Seeked to {format_time(target)}, Yare Yare...", ephemeral=True
+            )
+        else:
+            await interaction.response.send_message("Can't seek, Teme.", ephemeral=True)
+
+    @discord.ui.button(emoji=BACK_EMOJI, style=discord.ButtonStyle.secondary, row=0)
+    async def back_btn(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ):
+        await self._seek(interaction, -10)
+
     @discord.ui.button(emoji=PAUSE_EMOJI, style=discord.ButtonStyle.secondary, row=0)
     async def pause_btn(
         self, interaction: discord.Interaction, button: discord.ui.Button
@@ -259,7 +294,13 @@ class QueueControlView(discord.ui.View):
         except Exception as e:
             log.warning("pause button refresh failed: %s", e)
 
-    @discord.ui.button(label="Next song", style=discord.ButtonStyle.primary, row=0)
+    @discord.ui.button(emoji=FWD_EMOJI, style=discord.ButtonStyle.secondary, row=0)
+    async def fwd_btn(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ):
+        await self._seek(interaction, 10)
+
+    @discord.ui.button(emoji=SKIP_EMOJI, style=discord.ButtonStyle.primary, row=0)
     async def skip_btn(
         self, interaction: discord.Interaction, button: discord.ui.Button
     ):
@@ -281,7 +322,7 @@ class QueueControlView(discord.ui.View):
         await interaction.response.send_message("Skipping..", ephemeral=True)
         voice.stop()
 
-    @discord.ui.button(label="Stop", style=discord.ButtonStyle.danger, row=0)
+    @discord.ui.button(emoji=STOP_EMOJI, style=discord.ButtonStyle.danger, row=0)
     async def stop_btn(
         self, interaction: discord.Interaction, button: discord.ui.Button
     ):
@@ -303,7 +344,7 @@ class QueueControlView(discord.ui.View):
             "Nothing to stop, Teme.", ephemeral=True
         )
 
-    @discord.ui.button(label="Queue", style=discord.ButtonStyle.secondary, row=0)
+    @discord.ui.button(emoji=QUEUE_EMOJI, label="Queue", style=discord.ButtonStyle.secondary, row=1)
     async def queue_btn(
         self, interaction: discord.Interaction, button: discord.ui.Button
     ):
@@ -319,7 +360,7 @@ class QueueControlView(discord.ui.View):
         view = QueueControlView(self.cog, self.guild_id)
         await interaction.response.send_message(embed=embed, view=view)
 
-    @discord.ui.button(label="Autoplay: Off", style=discord.ButtonStyle.secondary, row=0)
+    @discord.ui.button(emoji=AUTOPLAY_EMOJI, label="Autoplay: Off", style=discord.ButtonStyle.secondary, row=1)
     async def autoplay_btn(
         self, interaction: discord.Interaction, button: discord.ui.Button
     ):
@@ -335,7 +376,7 @@ class QueueControlView(discord.ui.View):
             log.warning("autoplay button refresh failed: %s", e)
 
     @discord.ui.button(
-        label="Change song order",
+        label="Reorder",
         emoji=REORDER_EMOJI,
         style=discord.ButtonStyle.secondary,
         row=1,

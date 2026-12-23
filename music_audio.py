@@ -203,6 +203,30 @@ def parse_seek(text: str) -> Optional[int]:
     return total
 
 
+def format_time(seconds: Optional[int]) -> str:
+    """`90` -> `1:30`, `3723` -> `1:02:03`. `None` -> `--:--`."""
+    if seconds is None:
+        return "--:--"
+    seconds = max(0, int(seconds))
+    h, rem = divmod(seconds, 3600)
+    m, s = divmod(rem, 60)
+    if h:
+        return f"{h}:{m:02d}:{s:02d}"
+    return f"{m}:{s:02d}"
+
+
+_BAR_LENGTH = 20
+
+
+def progress_bar(position: int, duration: Optional[int]) -> str:
+    """`━━━●━━━` bar; a full bar when duration is unknown."""
+    if not duration:
+        return "━" * _BAR_LENGTH
+    filled = int(_BAR_LENGTH * max(0, int(position)) / max(1, int(duration)))
+    filled = max(0, min(filled, _BAR_LENGTH - 1))
+    return "━" * filled + "●" + "─" * (_BAR_LENGTH - filled - 1)
+
+
 def build_ffmpeg_options(base: dict, effect: str = "off", seek: int = 0) -> dict:
     """Copy. Shared default stays put."""
     before = base.get("before_options") or ""

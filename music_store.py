@@ -347,6 +347,7 @@ class SongInfo:
         ffmpeg_options: dict,
         requester_id: Optional[int] = None,
         requester_name: Optional[str] = None,
+        duration: Optional[int] = None,
     ):
         self.title = title
         self.url = url
@@ -355,6 +356,7 @@ class SongInfo:
         self.ffmpeg_options = ffmpeg_options
         self.requester_id = requester_id
         self.requester_name = requester_name
+        self.duration = duration
         self.playback_retried = False
         self._preload: Optional[asyncio.Task] = None
 

@@ -40,6 +40,8 @@ from music_cog import (
     ytdl_client_options,
     ytdlp_failure_hint,
     DEFAULT_PLAYER_CLIENTS,
+    format_time,
+    progress_bar,
 )
 
 
@@ -216,6 +218,14 @@ def test_remove_seek_played():
     assert parse_seek("") is None
     assert parse_seek("1:2:3:4") is None
 
+    assert format_time(90) == "1:30"
+    assert format_time(3723) == "1:02:03"
+    assert format_time(None) == "--:--"
+    assert len(progress_bar(0, 100)) == 20
+    assert progress_bar(0, 0) == "━" * 20
+    assert progress_bar(100, 100).startswith("━" * 19)
+    assert progress_bar(100, 100).endswith("●")
+
     base = {"before_options": "-reconnect 1", "options": "-vn -bufsize 1M"}
     night = build_ffmpeg_options(base, "nightcore", 90)
     assert night["before_options"] == "-reconnect 1 -ss 90"
@@ -279,21 +289,30 @@ def test_queue_control_view_buttons():
     cog = Cog()
     cog.q.current = _song("now")
     pause = "\u23f8\ufe0f"
-    reorder = "Change song order"
+    reorder = "Reorder"
     playing = QueueControlView(cog, 1, show_queue_button=True)
-    assert _labels(playing) == [pause, "Next song", "Stop", "Queue", "Autoplay: Off", reorder]
+    assert _labels(playing) == [
+        "\u23ea", pause, "\u23e9", "\u23ed\ufe0f", "\u23f9\ufe0f",
+        "Queue", "Autoplay: Off", reorder,
+    ]
     assert playing.pause_btn.label is None
     assert playing.timeout is None  # buttons must outlive a long pause
     playing.to_components()
 
     cog.q.add(_song("next"))
     queued = QueueControlView(cog, 1)
-    assert _labels(queued) == [pause, "Next song", "Stop", "Autoplay: Off", reorder]
+    assert _labels(queued) == [
+        "\u23ea", pause, "\u23e9", "\u23ed\ufe0f", "\u23f9\ufe0f",
+        "Autoplay: Off", reorder,
+    ]
     assert not any(isinstance(c, discord.ui.Select) for c in queued.children)
     queued.to_components()
 
     both = QueueControlView(cog, 1, show_queue_button=True)
-    assert _labels(both) == [pause, "Next song", "Stop", "Queue", "Autoplay: Off", reorder]
+    assert _labels(both) == [
+        "\u23ea", pause, "\u23e9", "\u23ed\ufe0f", "\u23f9\ufe0f",
+        "Queue", "Autoplay: Off", reorder,
+    ]
     both.to_components()
 
     cog.q.add(_song("third"))

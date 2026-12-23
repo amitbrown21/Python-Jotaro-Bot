@@ -20,8 +20,10 @@ from music_audio import (  # noqa: F401  (re-exported: main.py and test_offline.
     build_ffmpeg_options,
     DEFAULT_PLAYER_CLIENTS,
     fetch_lyrics,
+    format_time,
     opus_bitrate,
     parse_seek,
+    progress_bar,
     should_advance,
     should_reconnect,
     stream_url_stale,
@@ -620,28 +622,37 @@ class music_cog(PlaybackMixin, SourcesMixin, commands.Cog):
     async def queue(self, interaction: discord.Interaction):
         await self.print_queue(interaction)
 
+    def nowplaying_embed(self, guild_id: int) -> Optional[discord.Embed]:
+        """Embed for the current song with a live progress bar."""
+        queue = self.get_queue(guild_id)
+        song = queue.current
+        if not song:
+            return None
+        position = queue.clock.position()
+        bar = progress_bar(position, song.duration)
+        embed = discord.Embed(
+            title=song.title,
+            url=song.url,
+            description=f"`{bar}`\n`{format_time(position)} / {format_time(song.duration)}`",
+            color=0xffff00,
+        )
+        if song.thumbnail:
+            embed.set_thumbnail(url=song.thumbnail)
+        embed.set_footer(text=f"Requested by {song.requester_name or 'unknown'}")
+        return embed
+
     @app_commands.command(name="nowplaying", description="Show the currently playing song")
     async def nowplaying(self, interaction: discord.Interaction):
         if err := self.same_vc_error(interaction):
             await interaction.response.send_message(err, ephemeral=True)
             return
 
-        queue = self.get_queue(interaction.guild_id)
-        song = queue.current
-        if not song:
+        embed = self.nowplaying_embed(interaction.guild_id)
+        if not embed:
             await interaction.response.send_message(
                 "Nothing playing, Teme.", ephemeral=True
             )
             return
-
-        embed = discord.Embed(
-            title=song.title,
-            url=song.url,
-            description=f"Requested by {song.requester_name or 'unknown'}",
-            color=0xffff00,
-        )
-        if song.thumbnail:
-            embed.set_thumbnail(url=song.thumbnail)
         await interaction.response.send_message(
             embed=embed,
             view=QueueControlView(

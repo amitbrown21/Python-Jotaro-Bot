@@ -96,6 +96,8 @@ class SourcesMixin:
         if not audio:
             return False
         song.audio_url = audio
+        if info and info.get("duration"):
+            song.duration = info["duration"]
         self._cache_stream(song.url, audio)
         return True
 
@@ -186,6 +188,7 @@ class SourcesMixin:
             ffmpeg_options=self.ffmpeg_options,
             requester_id=requester.id if requester else None,
             requester_name=requester.display_name if requester else None,
+            duration=info.get('duration'),
         )
         self._cache_stream(song.url, song.audio_url)
         return song
